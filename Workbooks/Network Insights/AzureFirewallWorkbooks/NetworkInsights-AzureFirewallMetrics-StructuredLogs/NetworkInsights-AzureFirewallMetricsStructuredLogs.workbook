@@ -189,6 +189,22 @@
             "resourceType": "microsoft.resourcegraph/resources"
           },
           {
+            "id": "b6f2a7d1-4c8e-4a2b-9d3f-7e1a5c9b0d42",
+            "version": "KqlParameterItem/1.0",
+            "name": "LogType",
+            "label": "Log type",
+            "type": 2,
+            "description": "Choose which diagnostics mode your Azure Firewall logs use. 'Resource Specific' reads the structured AZFW* tables (recommended). 'Azure Diagnostics' reads the legacy AzureDiagnostics table. Enable the matching diagnostic setting on your firewall for the selected mode.",
+            "isRequired": true,
+            "isGlobal": true,
+            "typeSettings": {
+              "additionalResourceOptions": [],
+              "showDefault": false
+            },
+            "jsonData": "[\r\n { \"value\": \"Resource Specific\", \"label\": \"Resource Specific (AZFW* tables)\", \"selected\": true },\r\n { \"value\": \"Azure Diagnostics\", \"label\": \"Azure Diagnostics (legacy)\" }\r\n]",
+            "value": "Resource Specific"
+          },
+          {
             "id": "13d9f6e9-9290-4b1e-b0d0-a7c0ebdc1aed",
             "version": "KqlParameterItem/1.0",
             "name": "Help",
@@ -1093,7 +1109,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "AZFWApplicationRule\r\n| where Action == \"Allow\"\r\n| summarize count() by Fqdn, bin(TimeGenerated,{TimeRange:grain})",
+        "query": "let logType = \"{LogType}\";\r\nunion isfuzzy=true\r\n(\r\n    AZFWApplicationRule\r\n    | where logType == \"Resource Specific\"\r\n    | where Action == \"Allow\"\r\n    | project TimeGenerated, Fqdn\r\n),\r\n(\r\n    AzureDiagnostics\r\n    | where logType == \"Azure Diagnostics\"\r\n    | where Category == \"AzureFirewallApplicationRule\"\r\n    | where Resource in~ (split(\"{Resource:label}\", \", \"))\r\n    | parse msg_s with Protocol \" request from \" SourceIP \":\" SourcePortInt:int \" \" TempDetails\r\n    | parse TempDetails with \"was \" Action1 \". Reason: \" Rule1\r\n    | parse TempDetails with \"to \" FQDN \":\" TargetPortInt:int \". Action: \" Action2 \".\" *\r\n    | extend Action1 = case(Action1 == \"denied\",\"Deny\",\"Unknown Action\")\r\n    | extend Action = case(Action2 == \"\",Action1,Action2), Fqdn = case(FQDN == \"\", \"N/A\", FQDN)\r\n    | where Action == \"Allow\"\r\n    | project TimeGenerated, Fqdn\r\n)\r\n| summarize count() by Fqdn, bin(TimeGenerated,{TimeRange:grain})",
         "size": 0,
         "title": "Allowed FQDN's over time",
         "noDataMessage": "There are no Application Rule logs within the selected workspaces. If you believe the selection is correct, confirm Application Rule logs are enabled for the Azure Firewall and feeding into this selected workspace. Reference Docs: https://docs.microsoft.com/azure/firewall/",
